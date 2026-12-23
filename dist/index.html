@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Desk Focus Assistant — Votre copilote de concentration</title>
+<meta name="description" content="Surveillez votre attention en temps réel : somnolence (EAR), regard détourné et téléphone détectés par webcam, avec alertes vocales. 100 % local, aucune image ne quitte votre appareil.">
+<link rel="icon" href="./assets/images/icon.png" type="image/png">
+<link rel="stylesheet" href="./assets/css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="./assets/images/icon.png" alt="" class="brand-logo" width="40" height="40">
+    <div>
+      <h1>Smart Desk Focus Assistant</h1>
+      <p class="tagline">Votre copilote de concentration — il veille pendant que vous travaillez.</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span id="camStatus" class="status-pill status-off"><span class="dot"></span><span id="camStatusText">Caméra arrêtée</span></span>
+    <button id="btnToggle" class="btn btn-primary" type="button">Démarrer la surveillance</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage panel">
+    <div class="video-wrap">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="overlay"></canvas>
+      <div id="videoPlaceholder" class="video-placeholder">
+        <img src="./assets/images/icon.png" alt="" width="72" height="72">
+        <p><strong>Prêt à veiller sur votre concentration.</strong></p>
+        <p>Cliquez sur « Démarrer la surveillance » et autorisez l'accès à la webcam.<br>
+        Tout est analysé localement, dans votre navigateur : aucune image n'est envoyée sur un serveur.</p>
+      </div>
+      <div id="alertBanner" class="alert-banner hidden" role="alert"></div>
+      <div id="calibBanner" class="calib-banner hidden">Calibration… gardez les yeux ouverts et regardez l'écran pendant 2 secondes.</div>
+    </div>
+
+    <div class="stage-footer">
+      <div class="stat"><span class="stat-label">FPS</span><span id="statFps" class="stat-value">—</span></div>
+      <div class="stat"><span class="stat-label">EAR (yeux)</span><span id="statEar" class="stat-value">—</span></div>
+      <div class="stat"><span class="stat-label">Yaw</span><span id="statYaw" class="stat-value">—</span></div>
+      <div class="stat"><span class="stat-label">Pitch</span><span id="statPitch" class="stat-value">—</span></div>
+      <div class="stat"><span class="stat-label">État</span><span id="statState" class="stat-value state-ok">En attente</span></div>
+      <div class="stat"><span class="stat-label">Temps concentré</span><span id="statFocus" class="stat-value">—</span></div>
+    </div>
+
+    <div class="chart-block">
+      <div class="chart-head">
+        <h2>EAR en direct</h2>
+        <span class="chart-legend"><span class="legend-line"></span> seuil yeux fermés <strong id="earThresholdLabel">0,20</strong></span>
+      </div>
+      <canvas id="earChart" width="900" height="150" aria-label="Graphique du ratio d'aspect des yeux"></canvas>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel gauges-panel">
+      <h2>Compteurs de distraction</h2>
+      <p class="hint">Les compteurs montent quand l'événement est détecté et redescendent doucement sinon : un simple clignement ne déclenche jamais d'alerte.</p>
+
+      <div class="gauge" data-gauge="sleep">
+        <div class="gauge-head"><span class="gauge-name">Sleep — somnolence</span><span class="gauge-value" id="valSleep">0,0 / 3,0 s</span></div>
+        <div class="gauge-bar"><div class="gauge-fill" id="barSleep"></div><div class="gauge-threshold" id="thrSleep"></div></div>
+      </div>
+
+      <div class="gauge" data-gauge="away">
+        <div class="gauge-head"><span class="gauge-name">Away — regard ailleurs</span><span class="gauge-value" id="valAway">0,0 / 4,0 s</span></div>
+        <div class="gauge-bar"><div class="gauge-fill" id="barAway"></div><div class="gauge-threshold" id="thrAway"></div></div>
+      </div>
+
+      <div class="gauge" data-gauge="phone">
+        <div class="gauge-head"><span class="gauge-name">Phone — téléphone</span><span class="gauge-value" id="valPhone">0,0 / 3,0 s</span></div>
+        <div class="gauge-bar"><div class="gauge-fill" id="barPhone"></div><div class="gauge-threshold" id="thrPhone"></div></div>
+      </div>
+
+      <label class="phone-toggle">
+        <input type="checkbox" id="chkPhoneManual">
+        <span>Je tiens mon téléphone en main (détection manuelle)</span>
+      </label>
+      <p class="hint small" id="phoneEngineHint">Moteur téléphone : en attente d'activation. La détection automatique (COCO-SSD) se charge à la demande ; la bascule manuelle fonctionne toujours.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Réglages</h2>
+      <div class="settings-grid">
+        <label>Seuil EAR (yeux fermés)
+          <input type="number" id="setEar" step="0.01" min="0.10" max="0.40" value="0.20">
+        </label>
+        <label>Seuil Sleep (s)
+          <input type="number" id="setSleep" step="0.5" min="0.5" max="30" value="3">
+        </label>
+        <label>Seuil Away (s)
+          <input type="number" id="setAway" step="0.5" min="0.5" max="30" value="4">
+        </label>
+        <label>Seuil Phone (s)
+          <input type="number" id="setPhone" step="0.5" min="0.5" max="30" value="3">
+        </label>
+        <label>Yaw max (°)
+          <input type="number" id="setYaw" step="1" min="10" max="60" value="25">
+        </label>
+        <label>Pitch max (°)
+          <input type="number" id="setPitch" step="1" min="10" max="60" value="20">
+        </label>
+      </div>
+      <label class="check-row"><input type="checkbox" id="chkVoice" checked> Alertes vocales</label>
+      <label class="check-row"><input type="checkbox" id="chkPhoneAuto"> Détection téléphone automatique (charge un modèle à la demande)</label>
+      <div class="btn-row">
+        <button id="btnCalibrate" class="btn btn-secondary" type="button">Calibrer mon EAR (2 s)</button>
+        <button id="btnTestVoice" class="btn btn-secondary" type="button">Tester la voix</button>
+      </div>
+      <p class="hint small">La calibration mesure votre EAR les yeux ouverts et règle le seuil à 65 % de cette valeur : chaque visage est différent.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Journal de session</h2>
+      <div class="session-stats">
+        <div class="stat"><span class="stat-label">Alertes</span><span id="statAlerts" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">Somnolence</span><span id="statAlertSleep" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">Distraction</span><span id="statAlertAway" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">Téléphone</span><span id="statAlertPhone" class="stat-value">0</span></div>
+      </div>
+      <ul id="eventLog" class="event-log" aria-live="polite"></ul>
+      <div class="btn-row">
+        <button id="btnExportCsv" class="btn btn-secondary" type="button">Exporter le journal (CSV)</button>
+        <button id="btnReset" class="btn btn-ghost" type="button">Réinitialiser</button>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<section class="panel info-panel">
+  <h2>Comment ça fonctionne</h2>
+  <div class="info-grid">
+    <article>
+      <h3>EAR — le ratio des yeux</h3>
+      <p>Pour chaque œil, six points du visage MediaPipe donnent un ratio : distances verticales divisées par la distance horizontale. Yeux ouverts, il vaut environ 0,25–0,35 ; fermés, il chute sous 0,20. La moyenne des deux yeux est lissée pour éviter les sauts.</p>
+    </article>
+    <article>
+      <h3>Yaw / pitch — la tête</h3>
+      <p>La position du nez par rapport au centre du visage et aux yeux estime l'orientation de la tête. Au-delà de vos seuils (25° / 20° par défaut), le compteur Away monte.</p>
+    </article>
+    <article>
+      <h3>Téléphone — YOLOv8 &amp; web</h3>
+      <p>En Python, YOLOv8 (classe COCO 67) tourne sur un thread séparé, toutes les 5 images. Dans le navigateur, COCO-SSD joue le même rôle à la demande, avec une bascule manuelle toujours disponible.</p>
+    </article>
+    <article>
+      <h3>Version Python</h3>
+      <p>Le dépôt GitHub contient l'implémentation complète OpenCV / MediaPipe / YOLOv8 / pyttsx3, modulaire et testée : <code>pip install -r requirements.txt</code> puis <code>python run.py</code>. Voir le README.</p>
+    </article>
+  </div>
+</section>
+
+<footer class="footer">
+  <p>Smart Desk Focus Assistant — traitement 100 % local dans votre navigateur. Aucune image, aucune donnée ne quitte votre appareil.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="./assets/js/ear.js"></script>
+<script src="./assets/js/gaze.js"></script>
+<script src="./assets/js/counters.js"></script>
+<script src="./assets/js/alerts.js"></script>
+<script src="./assets/js/phone.js"></script>
+<script src="./assets/js/app.js"></script>
+</body>
+</html>
