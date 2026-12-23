@@ -29,6 +29,7 @@
     alertBanner: $('alertBanner'), calibBanner: $('calibBanner'), pauseBanner: $('pauseBanner'),
     statFps: $('statFps'), statEar: $('statEar'), statYaw: $('statYaw'), statPitch: $('statPitch'),
     statState: $('statState'), statFocus: $('statFocus'), statBlink: $('statBlink'), statDist: $('statDist'),
+    statFace: $('statFace'),
     statAlerts: $('statAlerts'), statAlertSleep: $('statAlertSleep'),
     statAlertAway: $('statAlertAway'), statAlertPhone: $('statAlertPhone'), statAlertPosture: $('statAlertPosture'),
     statScore: $('statScore'), statFocusTime: $('statFocusTime'),
@@ -62,9 +63,12 @@
     yawMax: 25, pitchMax: 20, yawNeutral: 0, pitchNeutral: 0,
     counters: new DistractionCounters({ sleepThreshold: 3, awayThreshold: 4, phoneThreshold: 3 }),
     postureCounter: new Counter(5),
-    alerter: new Alerter({ mode: 'carillon' }),
+    alerter: new Alerter({ mode: 'voix' }),
     phoneDetector: new PhoneDetector({ everyNFrames: 4, confidence: 0.35 }),
-    phoneAuto: true, phoneAutoDetected: false, phoneKind: null,
+    phoneAuto: true, phoneAutoDetected: false, phoneKind: null, phoneLabel: null,
+    // Suivi continu du même visage : la voix ne parle que si le visage
+    // reste détecté sans interruption pendant FACE_HOLD_SECONDS.
+    faceSince: 0, faceGoneAt: 0, faceHoldSeconds: 0,
     calibrating: false, calibSamples: [], calibYaw: [], calibPitch: [], calibEndsAt: 0,
     events: [], alertCounts: { sleep: 0, away: 0, phone: 0, food: 0, posture: 0 },
     distractionSeconds: { sleep: 0, away: 0, phone: 0, posture: 0 },
@@ -171,7 +175,10 @@
       if (radio.checked) {
         state.alerter.setMode(radio.value);
         logEvent('info', 'Mode d\u2019alerte : ' + radio.value + '.');
-        if (radio.value === 'voix') state.alerter.speak('Mode voix activé.');
+        if (radio.value === 'voix') {
+          state.alerter.unlock();
+          state.alerter.speak('Mode voix activé. Je vous préviendrai à voix haute si une distraction persiste.');
+        }
       }
     });
   });
@@ -210,8 +217,12 @@
     startCalibration('Recalibrage (3 s) : regardez l\u2019écran, yeux ouverts, posture naturelle.');
   });
   els.btnTestVoice.addEventListener('click', function () {
-    state.alerter.test();
-    logEvent('info', 'Test d\u2019alerte envoyé (mode ' + state.alerter.mode + ').');
+    var prevMode = state.alerter.mode;
+    if (prevMode !== 'voix') state.alerter.setMode('voix');
+    var ok = state.alerter.speak('Test vocal. Si vous entendez cette phrase, la voix fonctionne. Déposez votre téléphone, il peut attendre la pause.');
+    if (prevMode !== 'voix') state.alerter.setMode(prevMode);
+    logEvent('info', ok ? 'Test vocal envoyé : la phrase doit sortir par les haut-parleurs (mode actuel : ' + prevMode + ').'
+      : 'Test vocal impossible : synthèse vocale indisponible dans ce navigateur.');
   });
 
   /* ---------------- Export / reset ---------------- */
@@ -462,7 +473,8 @@
       state.sessionStart = Date.now();
       setCameraUI(true, 'Caméra active');
       logEvent('info', 'Surveillance démarrée. Calibration automatique silencieuse (3 s)…');
-      state.alerter.notify('info', 3, 'Surveillance active. Bonne concentration.');
+      state.alerter.unlock();
+      state.alerter.notify('info', 3, 'Surveillance active. Bonne concentration. Je vous préviendrai à voix haute en cas de distraction.');
       // Détection téléphone + nourriture : chargement dès le démarrage.
       if (state.phoneAuto) {
         state.phoneDetector.ensureModel().catch(function () { /* repli manuel */ });
@@ -494,7 +506,12 @@
     saveDailySummary();
     logEvent('info', 'Surveillance arrêtée. Score de session sauvegardé.');
   }
-  els.btnToggle.addEventListener('click', function () { state.running ? stop() : start(); });
+  els.btnToggle.addEventListener('click', function () {
+    // Geste utilisateur indispensable : débloque la synthèse vocale Chrome
+    // (sans ce clic, le navigateur garde la voix muette).
+    state.alerter.unlock();
+    state.running ? stop() : start();
+  });
 
   /* ---------------- Boucle séquentielle + watchdog ---------------- */
   function loop() {
@@ -516,6 +533,7 @@
       state.phoneDetector.update(els.video).then(function (detected) {
         state.phoneAutoDetected = detected;
         state.phoneKind = state.phoneDetector.kind;
+        state.phoneLabel = state.phoneDetector.label || null;
       });
     }
     if (state.running) state.rafId = requestAnimationFrame(step);
@@ -573,6 +591,29 @@
 
     var landmarks = results.multiFaceLandmarks && results.multiFaceLandmarks[0] ? results.multiFaceLandmarks[0] : null;
     state.facePresent = !!landmarks;
+
+    // --- Suivi continu du même visage (preuve de présence réelle) ---
+    // MediaPipe suit un seul visage d'une image à l'autre ; on mesure le
+    // temps écoulé depuis sa première détection sans interruption. Les
+    // alertes vocales n'exigent le visage « confirmé » que pour éviter de
+    // parler à une pièce vide ou à un passage fugace devant la caméra.
+    var nowMs = Date.now();
+    if (landmarks) {
+      if (!state.faceSince) {
+        state.faceSince = nowMs;
+        logEvent('info', 'Visage détecté : suivi continu en cours…');
+      }
+      state.faceHoldSeconds = (nowMs - state.faceSince) / 1000;
+      state.faceGoneAt = 0;
+    } else {
+      if (state.faceSince) {
+        state.faceGoneAt = nowMs;
+        logEvent('info', 'Visage perdu : le suivi continu recommence à zéro.');
+      }
+      state.faceSince = 0;
+      state.faceHoldSeconds = 0;
+    }
+    var faceConfirmed = state.faceHoldSeconds >= 2;
 
     var rawEar = landmarks ? EAR.computeEAR(landmarks) : null;
     var ear = landmarks ? state.earFilter.push(rawEar) : null;
@@ -671,10 +712,23 @@
       if (phoneDistraction) maybeLevel2(phonePresent ? 'phone' : 'food', state.counters.phone);
       if (tooClose) maybeLevel2('posture', state.postureCounter);
 
-      if (fired.sleep) state.alerter.notify('sleep', 3);
-      if (fired.away) state.alerter.notify('away', 3);
-      if (fired.phone) state.alerter.notify(phonePresent ? 'phone' : 'food', 3);
-      if (firedPosture) state.alerter.notify('posture', 3);
+      // Niveau 3 = voix. Elle ne sort que si le même visage est suivi en
+      // continu depuis au moins 2 s : preuve qu'une vraie personne est
+      // devant la caméra, et non une image ou un passage fugace.
+      if (!faceConfirmed) {
+        if (fired.sleep || fired.away || fired.phone || firedPosture) {
+          logEvent('info', 'Distraction détectée mais voix retenue : visage suivi depuis moins de 2 s. Restez face à la caméra.');
+        }
+      } else {
+        if (fired.sleep) state.alerter.notify('sleep', 3);
+        if (fired.away) state.alerter.notify('away', 3);
+        if (fired.phone) {
+          var kind = phonePresent ? 'phone' : 'food';
+          var detail = phonePresent ? null : state.phoneLabel;
+          state.alerter.notify(kind, 3, null, detail);
+        }
+        if (firedPosture) state.alerter.notify('posture', 3);
+      }
     }
 
     drawOverlay(landmarks, sleeping, away, phoneDistraction, tooClose);
@@ -770,6 +824,10 @@
     els.statPitch.textContent = pose ? fmt(pose.pitch, 0) + '°' : '—';
     els.statBlink.textContent = state.blinksPerMin > 0 ? String(state.blinksPerMin) : '—';
     els.statDist.textContent = distanceCm === null ? '—' : fmt(distanceCm, 0) + ' cm';
+    els.statFace.textContent = state.facePresent
+      ? (state.faceHoldSeconds >= 2 ? 'Suivi ✓ ' + fmt(state.faceHoldSeconds, 0) + ' s' : 'Repéré… ' + fmt(state.faceHoldSeconds, 1) + ' s')
+      : '—';
+    els.statFace.className = 'stat-value ' + (state.faceHoldSeconds >= 2 ? 'state-ok' : 'state-warn');
 
     var label = 'En attente', cls = 'state-ok';
     if (state.suspended) { label = 'Pause (veille)'; cls = 'state-warn'; }
@@ -812,6 +870,10 @@
   readSettings();
   refreshAlertCounts();
   pomoReset();
+  // Mode par défaut : la voix doit pouvoir sortir (choix explicite v4).
+  document.querySelectorAll('input[name="alertMode"]').forEach(function (r) {
+    if (r.value === 'voix') r.checked = true;
+  });
   // Sauvegarde périodique du bilan quotidien (toutes les 30 s pendant la session)
   setInterval(function () { if (state.running) saveDailySummary(); }, 30000);
   logEvent('info', 'Assistant prêt. Cliquez sur « Démarrer la surveillance ».');

@@ -29,6 +29,7 @@
     this.loading = null;
     this.detected = false;       // téléphone ou nourriture présent
     this.kind = null;            // 'phone' | 'food' | null (priorité téléphone)
+    this.label = null;           // classe COCO exacte ('cell phone', 'pizza'…) pour la voix
     this.predictions = [];       // [{class,bbox,score}] filtrées, pour l'affichage
     this.frameCount = 0;
     this.onStatus = options.onStatus || null;
@@ -76,8 +77,14 @@
       self.predictions = kept;
       self.detected = kept.length > 0;
       self.kind = null;
-      if (kept.some(function (p) { return PHONE_CLASSES[p.class]; })) self.kind = 'phone';
-      else if (kept.length) self.kind = 'food';
+      self.label = null;
+      var phonePred = null, foodPred = null;
+      kept.forEach(function (p) {
+        if (PHONE_CLASSES[p.class] && (!phonePred || p.score > phonePred.score)) phonePred = p;
+        if (FOOD_CLASSES[p.class] && (!foodPred || p.score > foodPred.score)) foodPred = p;
+      });
+      if (phonePred) { self.kind = 'phone'; self.label = phonePred.class; }
+      else if (foodPred) { self.kind = 'food'; self.label = foodPred.class; }
       return self.detected;
     }).catch(function () {
       return self.detected;
@@ -87,6 +94,7 @@
   PhoneDetector.prototype.reset = function () {
     this.detected = false;
     this.kind = null;
+    this.label = null;
     this.predictions = [];
     this.frameCount = 0;
   };
