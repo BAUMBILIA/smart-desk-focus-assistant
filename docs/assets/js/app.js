@@ -136,10 +136,10 @@
   function updateHalo(sleeping, away, phonePresent, postureTooClose) {
     var c = state.counters;
     var maxRatio = 0;
-    if (sleeping) maxRatio = Math.max(maxRatio, c.sleep.ratio);
-    if (away) maxRatio = Math.max(maxRatio, c.away.ratio);
-    if (phonePresent) maxRatio = Math.max(maxRatio, c.phone.ratio);
-    if (postureTooClose) maxRatio = Math.max(maxRatio, state.postureCounter.ratio);
+    if (sleeping) maxRatio = Math.max(maxRatio, c.sleep.ratio());
+    if (away) maxRatio = Math.max(maxRatio, c.away.ratio());
+    if (phonePresent) maxRatio = Math.max(maxRatio, c.phone.ratio());
+    if (postureTooClose) maxRatio = Math.max(maxRatio, state.postureCounter.ratio());
     var level = 0;
     if (maxRatio >= 1) level = 3;
     else if (maxRatio >= 0.6) level = 2;
@@ -462,7 +462,6 @@
       state.sessionStart = Date.now();
       setCameraUI(true, 'Caméra active');
       logEvent('info', 'Surveillance démarrée. Calibration automatique silencieuse (3 s)…');
-      if (els.chkVoice.checked !== undefined) { /* mode géré par les radios */ }
       state.alerter.notify('info', 3, 'Surveillance active. Bonne concentration.');
       // Détection téléphone + nourriture : chargement dès le démarrage.
       if (state.phoneAuto) {
@@ -663,7 +662,7 @@
     var haloLevel = updateHalo(sleeping, away, phoneDistraction, tooClose);
     if (!state.suspended) {
       function maybeLevel2(kind, counter) {
-        if (counter.ratio >= 0.6 && counter.value < counter.threshold) {
+        if (counter.ratio() >= 0.6 && counter.value < counter.threshold) {
           state.alerter.notify(kind, 2);
         }
       }
@@ -793,14 +792,23 @@
     setGauge(els.barPhone, els.valPhone, state.counters.phone);
     setGauge(els.barPosture, els.valPosture, state.postureCounter);
 
-    els.miniBarSleep.style.width = (state.counters.sleep.ratio * 100) + '%';
-    els.miniBarAway.style.width = (state.counters.away.ratio * 100) + '%';
-    els.miniBarPhone.style.width = (state.counters.phone.ratio * 100) + '%';
+    els.miniBarSleep.style.width = (state.counters.sleep.ratio() * 100) + '%';
+    els.miniBarAway.style.width = (state.counters.away.ratio() * 100) + '%';
+    els.miniBarPhone.style.width = (state.counters.phone.ratio() * 100) + '%';
 
     refreshScore();
   }
 
   /* ---------------- Init ---------------- */
+  // Filet de sécurité : si un élément attendu est absent du DOM, on le remplace
+  // par un élément inerte pour éviter qu'une erreur casse tout le démarrage.
+  Object.keys(els).forEach(function (k) {
+    if (!els[k]) {
+      els[k] = document.createElement('div');
+      if ('value' in els[k]) els[k].value = '';
+      if ('checked' in els[k]) els[k].checked = false;
+    }
+  });
   readSettings();
   refreshAlertCounts();
   pomoReset();
