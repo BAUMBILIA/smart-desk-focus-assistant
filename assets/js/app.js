@@ -41,7 +41,9 @@
     calibrating: false, calibSamples: [], calibEndsAt: 0,
     events: [], alertCounts: { sleep: 0, away: 0, phone: 0 },
     focusSeconds: 0, trackedSeconds: 0, bannerTimer: null,
-    earHistory: [], lastEar: null, lastPose: null, facePresent: false
+    earHistory: [], lastEar: null, lastPose: null, facePresent: false,
+    sending: false, resultsCount: 0, lastResultAt: 0, watchdogTimer: null,
+    firstResultLogged: false
   };
 
   function fmt(n, digits) {
@@ -195,14 +197,24 @@
       });
       els.video.srcObject = stream;
       await els.video.play();
+      if (typeof FaceMesh === 'undefined') {
+        logEvent('info', 'MediaPipe non chargé : le CDN est injoignable depuis ce réseau. Vérifiez votre connexion puis rechargez la page.');
+        stop();
+        return;
+      }
       var fm = initFaceMesh();
       if (!fm) { logEvent('info', 'MediaPipe Face Mesh non chargé (CDN injoignable ?). Vérifiez votre connexion.'); stop(); return; }
       fm.onResults(onResults);
       state.running = true;
       state.lastTime = performance.now();
+      state.sending = false;
+      state.resultsCount = 0;
+      state.lastResultAt = Date.now();
+      state.firstResultLogged = false;
       setCameraUI(true, 'Caméra active');
       logEvent('info', 'Surveillance démarrée. Restez face à l\u2019écran quelques secondes.');
       if (els.chkVoice.checked) state.alerter.speak('Surveillance active. Bonne concentration.');
+      startWatchdog();
       loop();
     } catch (err) {
       var msg = (err && err.name === 'NotAllowedError')
@@ -215,6 +227,7 @@
 
   function stop() {
     state.running = false;
+    stopWatchdog();
     if (state.rafId) cancelAnimationFrame(state.rafId);
     state.rafId = null;
     if (els.video.srcObject) {
@@ -227,19 +240,74 @@
   }
   els.btnToggle.addEventListener('click', function () { state.running ? stop() : start(); });
 
-  /* ---------------- Boucle ---------------- */
+  /* ---------------- Boucle séquentielle + watchdog ----------------
+   * MediaPipe (solution JS) n'aime PAS les envois concurrents : si on
+   * envoie une nouvelle image avant la fin du traitement précédent,
+   * les résultats cessent d'arriver (symptôme : « elle parle au début,
+   * puis plus rien »). On envoie donc une image, on ATTEND son résultat
+   * (promesse de send résolue), puis seulement l'image suivante.
+   * Un watchdog redémarre proprement si plus aucun résultat n'arrive.
+   */
   function loop() {
     if (!state.running) return;
-    state.rafId = requestAnimationFrame(loop);
-    if (els.video.readyState >= 2 && !els.video.paused) {
-      state.faceMesh.send({ image: els.video }).catch(function () { /* frame ignorée */ });
-      if (state.phoneAuto) {
-        state.phoneDetector.update(els.video).then(function (detected) { state.phoneAutoDetected = detected; });
-      }
+    state.rafId = requestAnimationFrame(step);
+  }
+
+  async function step() {
+    if (!state.running) return;
+    if (state.sending) { state.rafId = requestAnimationFrame(step); return; }
+    if (els.video.readyState < 2 || els.video.paused) {
+      state.rafId = requestAnimationFrame(step); return;
     }
+    state.sending = true;
+    try {
+      await state.faceMesh.send({ image: els.video });
+    } catch (e) {
+      /* image ignorée : on réessaiera à la frame suivante */
+    } finally {
+      state.sending = false;
+    }
+    if (state.phoneAuto && state.phoneDetector.model) {
+      state.phoneDetector.update(els.video).then(function (detected) {
+        state.phoneAutoDetected = detected;
+      });
+    }
+    if (state.running) state.rafId = requestAnimationFrame(step);
+  }
+
+  function startWatchdog() {
+    stopWatchdog();
+    state.watchdogTimer = setInterval(function () {
+      if (!state.running) return;
+      var silentMs = Date.now() - state.lastResultAt;
+      if (state.resultsCount === 0 && silentMs > 6000) {
+        logEvent('info', 'Aucun résultat MediaPipe après 6 s : le modèle ne démarre pas (CDN bloqué ?). Arrêtez puis redémarrez la surveillance.');
+        state.lastResultAt = Date.now(); // éviter de répéter toutes les 2 s
+      } else if (state.resultsCount > 0 && silentMs > 8000) {
+        logEvent('info', 'Détection bloquée (plus aucun résultat) : redémarrage automatique de la surveillance.');
+        restartSurveillance();
+      }
+    }, 2000);
+  }
+  function stopWatchdog() {
+    if (state.watchdogTimer) { clearInterval(state.watchdogTimer); state.watchdogTimer = null; }
+  }
+  async function restartSurveillance() {
+    var wasRunning = state.running;
+    stop();
+    if (!wasRunning) return;
+    state.faceMesh = null; // recrée une instance propre
+    await new Promise(function (r) { setTimeout(r, 400); });
+    start();
   }
 
   function onResults(results) {
+    state.resultsCount += 1;
+    state.lastResultAt = Date.now();
+    if (!state.firstResultLogged) {
+      state.firstResultLogged = true;
+      logEvent('info', 'Détection du visage active : EAR et regard sont mesurés en continu.');
+    }
     var now = performance.now();
     var dt = Math.min(0.25, Math.max(0.001, (now - state.lastTime) / 1000));
     state.lastTime = now;

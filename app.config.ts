@@ -1,1 +1,1 @@
-export default { logoUrl: "./assets/images/icon.png" }
+export default { logoUrl: "./assets/images/logo.jpg" }

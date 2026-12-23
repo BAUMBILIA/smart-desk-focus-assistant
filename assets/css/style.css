@@ -90,6 +90,7 @@ code{font-family:'JetBrains Mono',monospace; font-size:.85em; background:#16232f
 }
 .video-placeholder strong{color:var(--text); font-size:1.05rem}
 .video-placeholder img{border-radius:14px; margin-bottom:.4rem}
+.placeholder-logo{border-radius:16px; box-shadow:0 10px 34px rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.08)}
 .alert-banner{
   position:absolute; top:14px; left:50%; transform:translateX(-50%);
   background:rgba(255,40,60,.92); color:#fff; font-weight:700; padding:.6rem 1.2rem;
