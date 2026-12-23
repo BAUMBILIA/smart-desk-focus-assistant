@@ -49,10 +49,16 @@
     return { yaw: yaw, pitch: pitch };
   }
 
-  /** Vrai si la tête est tournée au-delà des seuils (en degrés). */
-  function isLookingAway(pose, yawMaxDeg, pitchMaxDeg) {
+  /**
+   * Vrai si la tête est tournée au-delà des seuils (en degrés).
+   * yawNeutral/pitchNeutral (calibration automatique) recentrent la mesure :
+   * l'écart est calculé par rapport à la posture neutre de l'utilisateur.
+   */
+  function isLookingAway(pose, yawMaxDeg, pitchMaxDeg, yawNeutral, pitchNeutral) {
     if (!pose) return false;
-    return Math.abs(pose.yaw) > yawMaxDeg || Math.abs(pose.pitch) > pitchMaxDeg;
+    var yaw = pose.yaw - (yawNeutral || 0);
+    var pitch = pose.pitch - (pitchNeutral || 0);
+    return Math.abs(yaw) > yawMaxDeg || Math.abs(pitch) > pitchMaxDeg;
   }
 
   global.Gaze = {

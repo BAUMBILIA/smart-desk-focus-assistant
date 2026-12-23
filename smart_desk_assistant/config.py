@@ -30,13 +30,19 @@ class FocusConfig:
 
     # --- Téléphone (YOLOv8) ---
     yolo_model: str = "yolov8n.pt"       # nano = le plus rapide en temps réel
-    yolo_every_n_frames: int = 5         # frame skipping
+    yolo_every_n_frames: int = 4         # frame skipping
     phone_threshold_s: float = 3.0
     phone_class_id: int = 67             # COCO : « cell phone »
+    phone_confidence: float = 0.35       # objets tenus en main, partiellement visibles
 
-    # --- Alertes vocales ---
+    # --- Posture (distance écran) ---
+    posture_threshold_s: float = 5.0
+    posture_distance_cm: float = 45.0    # en-dessous = trop près
+
+    # --- Alertes progressives ---
     voice_enabled: bool = True
-    voice_cooldown_s: float = 8.0        # anti-répétition par type d'alerte
+    alert_mode: str = "carillon"         # doux | carillon | voix
+    voice_cooldown_s: float = 10.0       # anti-répétition par type d'alerte
 
     # --- Journal ---
     log_csv_path: str = "focus_log.csv"

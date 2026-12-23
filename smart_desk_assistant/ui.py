@@ -63,9 +63,14 @@ def draw_hud(frame: np.ndarray, *, fps: float, ear: Optional[float],
              sleep_value: float, sleep_threshold: float,
              away_value: float, away_threshold: float,
              phone_value: float, phone_threshold: float,
-             alert_active: bool = False) -> np.ndarray:
+             alert_active: bool = False, halo_level: int = 0) -> np.ndarray:
     """Dessine tout le HUD (stats + jauges) sur la frame et la retourne."""
     h, w = frame.shape[:2]
+    # Halo progressif autour du flux : 0 = rien, 1 = discret, 2 = carillon, 3 = alerte
+    halo_colors = {1: (122, 192, 232), 2: (60, 168, 224), 3: (58, 101, 224)}
+    if halo_level in halo_colors:
+        thickness = {1: 3, 2: 5, 3: 8}[halo_level]
+        cv2.rectangle(frame, (2, 2), (w - 3, h - 3), halo_colors[halo_level], thickness)
     panel_w, panel_h = 330, 215
     frame = draw_panel(frame, 12, 12, 12 + panel_w, 12 + panel_h, alpha=0.6)
 
