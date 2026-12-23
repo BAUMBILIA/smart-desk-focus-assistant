@@ -18,20 +18,21 @@ class FocusConfig:
     frame_height: int = 480
 
     # --- Somnolence (EAR) ---
-    ear_threshold: float = 0.20          # en-dessous = yeux fermés
+    ear_threshold: float = 0.26          # en-dessous = yeux fermés (maquette v5)
     ear_smoothing_window: int = 5        # moyenne mobile du EAR
     calibration_factor: float = 0.65     # seuil personnel = EAR repos * facteur
-    sleep_threshold_s: float = 3.0       # durée yeux fermés avant alerte
+    sleep_threshold_s: float = 2.0       # durée yeux fermés avant alerte
 
     # --- Regard détourné (yaw / pitch en degrés équivalents) ---
-    yaw_max_deg: float = 25.0
-    pitch_max_deg: float = 20.0
-    away_threshold_s: float = 4.0
+    yaw_max_deg: float = 24.0
+    pitch_max_deg: float = 19.0
+    away_threshold_s: float = 3.5
 
-    # --- Téléphone (YOLOv8) ---
+    # --- Objets distrayants (YOLOv8) : téléphone, nourriture, boissons,
+    # écrans secondaires et objets du bureau (voir phone_detector.py) ---
     yolo_model: str = "yolov8n.pt"       # nano = le plus rapide en temps réel
     yolo_every_n_frames: int = 4         # frame skipping
-    phone_threshold_s: float = 3.0
+    phone_threshold_s: float = 2.5
     phone_class_id: int = 67             # COCO : « cell phone »
     phone_confidence: float = 0.35       # objets tenus en main, partiellement visibles
 
@@ -41,7 +42,7 @@ class FocusConfig:
 
     # --- Alertes progressives ---
     voice_enabled: bool = True
-    alert_mode: str = "carillon"         # doux | carillon | voix
+    alert_mode: str = "voix"             # doux | carillon | voix (défaut v5)
     voice_cooldown_s: float = 10.0       # anti-répétition par type d'alerte
 
     # --- Journal ---

@@ -1,10 +1,14 @@
-"""Détection du téléphone ET de la nourriture avec YOLOv8 (Ultralytics).
+"""Détection des objets distrayants avec YOLOv8 (Ultralytics).
 
 Classes COCO retenues :
 - téléphone : 67 (« cell phone »)
 - nourriture : 46 « banana », 47 « apple », 48 « sandwich », 49 « orange »,
   50 « broccoli », 51 « carrot », 52 « hot dog », 53 « pizza », 54 « donut »,
   55 « cake »
+- boissons : 41 « cup », 39 « bottle »
+- écrans secondaires : 62 « tv », 63 « laptop »
+- objets du bureau : 73 « book », 65 « remote », 76 « scissors »,
+  43 « knife », 44 « fork », 45 « spoon », 77 « teddy bear », 32 « sports ball »
 
 Optimisations temps réel : frame skipping + thread séparé, modèle nano,
 seuil de confiance abaissé (0,35) pour les objets tenus en main, partiellement
@@ -27,18 +31,39 @@ FOOD_CLASS_NAMES = {
     50: "broccoli", 51: "carrot", 52: "hot dog", 53: "pizza",
     54: "donut", 55: "cake",
 }
+DRINK_CLASS_IDS = {39, 41}                       # bottle, cup
+SCREEN_CLASS_IDS = {62, 63}                      # tv, laptop
+OBJECT_CLASS_IDS = {32, 43, 44, 45, 65, 73, 76, 77}
+CLASS_NAMES = {
+    32: "sports ball", 39: "bottle", 41: "cup", 43: "knife", 44: "fork",
+    45: "spoon", 62: "tv", 63: "laptop", 65: "remote", 73: "book",
+    76: "scissors", 77: "teddy bear",
+}
+# Nom français prononcé par la voix pour chaque classe distrayante.
+OBJECT_NAMES_FR = {
+    "cell phone": "téléphone",
+    "banana": "banane", "apple": "pomme", "sandwich": "sandwich",
+    "orange": "orange", "broccoli": "brocoli", "carrot": "carotte",
+    "hot dog": "hot-dog", "pizza": "pizza", "donut": "donut", "cake": "gâteau",
+    "cup": "tasse", "bottle": "bouteille",
+    "tv": "télévision", "laptop": "ordinateur portable",
+    "book": "livre", "remote": "télécommande", "scissors": "ciseaux",
+    "knife": "couteau", "fork": "fourchette", "spoon": "cuillère",
+    "teddy bear": "peluche", "sports ball": "ballon",
+}
+_KIND_PRIORITY = {"phone": 0, "food": 1, "screen": 2, "drink": 3, "object": 4}
 
 
 @dataclass
 class Detection:
-    kind: str            # "phone" | "food"
+    kind: str            # "phone" | "food" | "drink" | "screen" | "object"
     label: str
     confidence: float
     box: tuple[int, int, int, int]  # x1, y1, x2, y2
 
 
 class PhoneDetector:
-    """Détecte téléphone et nourriture dans le flux, en arrière-plan."""
+    """Détecte les objets distrayants dans le flux, en arrière-plan."""
 
     def __init__(self, model_path: str = "yolov8n.pt",
                  every_n_frames: int = 4,
@@ -74,6 +99,12 @@ class PhoneDetector:
                     kind, label = "phone", "cell phone"
                 elif cls_id in FOOD_CLASS_IDS:
                     kind, label = "food", FOOD_CLASS_NAMES.get(cls_id, "food")
+                elif cls_id in SCREEN_CLASS_IDS:
+                    kind, label = "screen", CLASS_NAMES.get(cls_id, "tv")
+                elif cls_id in DRINK_CLASS_IDS:
+                    kind, label = "drink", CLASS_NAMES.get(cls_id, "cup")
+                elif cls_id in OBJECT_CLASS_IDS:
+                    kind, label = "object", CLASS_NAMES.get(cls_id, "book")
                 else:
                     continue
                 x1, y1, x2, y2 = map(int, box.xyxy[0])
@@ -96,15 +127,30 @@ class PhoneDetector:
         with self._lock:
             return bool(self._detections)
 
+    def _best(self) -> Detection | None:
+        with self._lock:
+            if not self._detections:
+                return None
+            return min(self._detections,
+                       key=lambda d: (_KIND_PRIORITY.get(d.kind, 9), -d.confidence))
+
     @property
     def kind(self) -> str | None:
-        """'phone' si un téléphone est présent (prioritaire), sinon 'food'."""
-        with self._lock:
-            if any(d.kind == "phone" for d in self._detections):
-                return "phone"
-            if self._detections:
-                return "food"
-            return None
+        """Type de l'objet distrayant prioritaire (téléphone d'abord)."""
+        best = self._best()
+        return best.kind if best else None
+
+    @property
+    def label(self) -> str | None:
+        """Classe COCO exacte de l'objet prioritaire (ex. « pizza »)."""
+        best = self._best()
+        return best.label if best else None
+
+    @property
+    def name_fr(self) -> str | None:
+        """Nom français prononcé par la voix (ex. « livre », « pizza »)."""
+        best = self._best()
+        return OBJECT_NAMES_FR.get(best.label) if best else None
 
     @property
     def detections(self) -> list[Detection]:

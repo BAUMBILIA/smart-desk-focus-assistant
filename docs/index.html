@@ -3,210 +3,298 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Smart Desk Focus Assistant — Votre copilote de concentration</title>
-<meta name="description" content="Surveillez votre attention en temps réel : somnolence (EAR), regard détourné, téléphone et nourriture détectés par webcam, alertes progressives douces et minuteur Pomodoro. 100 % local.">
+<title>DeskFocus — Smart Desk Focus Assistant</title>
+<meta name="description" content="Suivi facial MediaPipe (EAR, yaw/pitch), détection locale du téléphone, de la nourriture et d'autres objets distrayants, alertes progressives douces et minuteur Pomodoro intégré. Traitement 100 % local.">
 <link rel="icon" href="./assets/images/favicon.jpg" type="image/jpeg">
 <link rel="apple-touch-icon" href="./assets/images/logo-180.jpg">
-<link rel="stylesheet" href="./assets/css/style.css?v=4">
+<link rel="stylesheet" href="./assets/css/style.css?v=5">
 </head>
 <body class="theme-gold">
-<button id="btnMiniHud" class="btn btn-mini-toggle" type="button" title="Afficher/masquer le mini-HUD">Mini-HUD</button>
-
-<div id="miniHud" class="mini-hud hidden">
-  <span id="miniState" class="mini-state state-ok">En attente</span>
-  <span id="miniTimer" class="mini-timer">--:--</span>
-  <span class="mini-bars">
-    <span class="mini-bar"><i id="miniBarSleep"></i></span>
-    <span class="mini-bar"><i id="miniBarAway"></i></span>
-    <span class="mini-bar"><i id="miniBarPhone"></i></span>
-  </span>
-</div>
 
 <header class="topbar">
   <div class="brand">
-    <div class="logo-ring" title="Anneau de concentration">
-      <svg viewBox="0 0 64 64" class="ring-svg" aria-hidden="true">
-        <circle cx="32" cy="32" r="28" class="ring-bg"></circle>
-        <circle id="focusRing" cx="32" cy="32" r="28" class="ring-fg"></circle>
-      </svg>
-      <img src="./assets/images/logo-180.jpg" alt="Logo Smart Desk Focus Assistant — œil rayonnant" class="brand-logo" width="48" height="48">
-    </div>
-    <div>
-      <h1>Smart Desk Focus Assistant</h1>
-      <p class="tagline">Votre copilote de concentration — il veille pendant que vous travaillez.</p>
-    </div>
+    <img src="./assets/images/logo-180.jpg" alt="Logo Smart Desk Focus Assistant — œil rayonnant" class="brand-mark" width="30" height="30">
+    <span class="brand-name">DeskFocus</span>
   </div>
+  <nav class="main-nav" aria-label="Navigation principale">
+    <button type="button" class="nav-tab is-active" data-page="monitor">Moniteur</button>
+    <button type="button" class="nav-tab" data-page="code">Code Python</button>
+    <button type="button" class="nav-tab" data-page="history">Historique</button>
+  </nav>
   <div class="topbar-actions">
     <span id="camStatus" class="status-pill status-off"><span class="dot"></span><span id="camStatusText">Caméra arrêtée</span></span>
-    <button id="btnToggle" class="btn btn-primary" type="button">Démarrer la surveillance</button>
+    <button id="btnToggle" class="btn btn-primary" type="button">Activer la caméra</button>
   </div>
 </header>
 
-<main class="layout">
-  <section class="stage panel">
-    <div id="videoWrap" class="video-wrap halo-0">
-      <video id="video" playsinline muted autoplay></video>
-      <canvas id="overlay"></canvas>
-      <div id="videoPlaceholder" class="video-placeholder">
-        <img src="./assets/images/logo.jpg" alt="Logo Smart Desk Focus Assistant — œil rayonnant" width="150" height="150" class="placeholder-logo">
-        <p><strong>Prêt à veiller sur votre concentration.</strong></p>
-        <p>Cliquez sur « Démarrer la surveillance » et autorisez l'accès à la webcam.<br>
-        Tout est analysé localement, dans votre navigateur : aucune image n'est envoyée sur un serveur.</p>
-      </div>
-      <div id="alertBanner" class="alert-banner hidden" role="alert"></div>
-      <div id="calibBanner" class="calib-banner hidden">Calibration automatique silencieuse… gardez les yeux ouverts et regardez l'écran pendant 3 secondes.</div>
-      <div id="pauseBanner" class="pause-banner hidden">Pause Pomodoro — surveillance en veille. Reposez vos yeux, hydratez-vous.</div>
-    </div>
+<main id="page-monitor" class="page">
+  <div class="layout">
 
-    <div class="stage-footer">
-      <div class="stat"><span class="stat-label">FPS</span><span id="statFps" class="stat-value">—</span></div>
-      <div class="stat"><span class="stat-label">EAR (yeux)</span><span id="statEar" class="stat-value">—</span></div>
-      <div class="stat"><span class="stat-label">Yaw</span><span id="statYaw" class="stat-value">—</span></div>
-      <div class="stat"><span class="stat-label">Pitch</span><span id="statPitch" class="stat-value">—</span></div>
-      <div class="stat"><span class="stat-label">État</span><span id="statState" class="stat-value state-ok">En attente</span></div>
-      <div class="stat"><span class="stat-label">Visage suivi</span><span id="statFace" class="stat-value state-warn">—</span></div>
-      <div class="stat"><span class="stat-label">Temps concentré</span><span id="statFocus" class="stat-value">—</span></div>
-      <div class="stat"><span class="stat-label">Clignements/min</span><span id="statBlink" class="stat-value">—</span></div>
-      <div class="stat"><span class="stat-label">Distance écran</span><span id="statDist" class="stat-value">—</span></div>
-    </div>
-
-    <div class="chart-block">
-      <div class="chart-head">
-        <h2>EAR en direct</h2>
-        <span class="chart-legend"><span class="legend-line"></span> seuil yeux fermés <strong id="earThresholdLabel">0,20</strong></span>
+    <section class="stage-col">
+      <div id="videoWrap" class="video-wrap halo-0">
+        <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
+        <span class="corner corner-bl"></span><span class="corner corner-br"></span>
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+        <div id="videoPlaceholder" class="video-placeholder">
+          <img src="./assets/images/logo.jpg" alt="Logo Smart Desk Focus Assistant — œil rayonnant" width="110" height="110" class="placeholder-logo">
+          <h1>Smart Desk Focus Assistant</h1>
+          <p>Suivi facial MediaPipe (EAR, yaw/pitch), détection de téléphone locale, alertes progressives douces et minuteur Pomodoro intégré.</p>
+          <div class="btn-row center">
+            <button id="btnActivate" class="btn btn-primary" type="button">◎ Activer la caméra</button>
+            <button id="btnDemo" class="btn btn-ghost" type="button">▶ Lancer la démonstration</button>
+          </div>
+          <p class="hint small">Traitement 100 % local · Calibration automatique de 3 s au démarrage</p>
+        </div>
+        <div id="alertBanner" class="alert-banner hidden" role="alert"></div>
+        <div id="calibBanner" class="calib-banner hidden">Calibration automatique silencieuse… gardez les yeux ouverts et regardez l'écran pendant 3 secondes.</div>
+        <div id="pauseBanner" class="pause-banner hidden">Pause Pomodoro — surveillance en veille. Reposez vos yeux, hydratez-vous.</div>
       </div>
-      <canvas id="earChart" width="900" height="150" aria-label="Graphique du ratio d'aspect des yeux"></canvas>
+
+      <div class="layers-bar">
+        <span class="layers-label">Calques</span>
+        <button type="button" class="chip layer-chip is-on" data-layer="mesh" aria-pressed="true">Maillage</button>
+        <button type="button" class="chip layer-chip is-on" data-layer="eyes" aria-pressed="true">Yeux</button>
+        <button type="button" class="chip layer-chip is-on" data-layer="pose" aria-pressed="true">Pose tête</button>
+        <button type="button" class="chip layer-chip is-on" data-layer="objects" aria-pressed="true">Téléphone</button>
+        <button type="button" class="chip layer-chip is-on" data-layer="hud" aria-pressed="true">HUD vidéo</button>
+        <span class="layers-spacer"></span>
+        <button id="btnMirror" type="button" class="btn btn-mini" aria-pressed="true" title="Afficher la vidéo en miroir">⇄ Miroir</button>
+        <button id="btnCapture" type="button" class="btn btn-mini" title="Capturer une image de la vidéo">⬇ Capture</button>
+      </div>
+
+      <div class="chart-block panel">
+        <div class="chart-head">
+          <h2>Courbe temporelle EAR et déviation de tête</h2>
+          <span class="hint small">60 dernières secondes</span>
+          <span class="layers-spacer"></span>
+          <span class="chart-legend"><span class="legend-line"></span> EAR</span>
+          <span class="chart-legend"><span class="legend-line yaw"></span> |Yaw| (°)</span>
+          <span class="chart-legend"><span class="legend-line thr"></span> Seuil <strong id="earThresholdLabel">0,26</strong></span>
+        </div>
+        <canvas id="earChart" width="1000" height="180" aria-label="Courbe EAR et déviation yaw des 60 dernières secondes"></canvas>
+      </div>
+    </section>
+
+    <aside class="side-col">
+
+      <section class="panel attention-panel">
+        <div class="panel-head">
+          <h2>État d'attention</h2>
+          <span class="hint small">Session <strong id="statSessionTime" class="mono">00:00</strong></span>
+        </div>
+        <p class="attention-state"><span id="statStateDot" class="state-dot state-warn"></span><span id="statState" class="state-label-big">En veille</span></p>
+        <div class="attention-grid">
+          <div class="stat"><span class="stat-label">Fluidité</span><span class="stat-value"><span id="statFps">0</span> <small>FPS</small></span></div>
+          <div class="stat"><span class="stat-label">Ratio oculaire</span><span class="stat-value"><span id="statEar">—</span> <small>EAR</small></span></div>
+          <div class="stat"><span class="stat-label">Rotation tête</span><span class="stat-value"><span id="statYaw">—</span> <small>Yaw</small></span></div>
+          <div class="stat"><span class="stat-label">Inclinaison</span><span class="stat-value"><span id="statPitch">—</span> <small>Pitch</small></span></div>
+        </div>
+        <p class="attention-foot">
+          <span>Concentration <strong id="statFocus">0 %</strong></span><span class="dot-sep">·</span>
+          <span>Alertes <strong id="statAlerts">0</strong></span><span class="dot-sep">·</span>
+          <span id="statDeskState">Bureau libre</span>
+        </p>
+        <p class="attention-foot">
+          <span>Visage suivi : <strong id="statFace">—</strong></span><span class="dot-sep">·</span>
+          <span>Clignements/min : <strong id="statBlink">—</strong></span><span class="dot-sep">·</span>
+          <span>Distance écran : <strong id="statDist">—</strong></span>
+        </p>
+      </section>
+
+      <section class="panel pomodoro-panel">
+        <div class="panel-head">
+          <h2>Pomodoro</h2>
+          <span class="hint small"><span id="pomoCycles">0 cycle</span></span>
+          <span class="layers-spacer"></span>
+          <button type="button" class="chip pomo-preset" data-work="25" data-break="5">25/5</button>
+          <button type="button" class="chip pomo-preset" data-work="50" data-break="10">50/10</button>
+          <button type="button" class="chip pomo-preset" data-work="15" data-break="3">15/3</button>
+        </div>
+        <div class="pomo-body">
+          <div class="pomo-ring-wrap">
+            <svg viewBox="0 0 72 72" class="pomo-svg" aria-hidden="true">
+              <circle cx="36" cy="36" r="31" class="ring-bg"></circle>
+              <circle id="pomoRing" cx="36" cy="36" r="31" class="ring-fg"></circle>
+            </svg>
+            <span id="pomoTime" class="pomo-time">25:00</span>
+          </div>
+          <div class="pomo-info">
+            <p id="pomoPhaseLabel" class="pomo-phase"><span class="state-dot state-warn"></span> Session de focus</p>
+            <p id="pomoSubLabel" class="hint small">Cycle en cours</p>
+          </div>
+          <div class="pomo-controls">
+            <button id="btnPomoPause" class="btn btn-icon is-active" type="button" title="Pause / reprendre">❚❚</button>
+            <button id="btnPomoSkip" class="btn btn-icon" type="button" title="Passer à la phase suivante">⏭</button>
+            <button id="btnPomoReset" class="btn btn-icon" type="button" title="Réinitialiser le minuteur">↺</button>
+          </div>
+        </div>
+        <label class="check-row"><input type="checkbox" id="chkPomoSuspend" checked> Suspendre les alertes pendant les pauses</label>
+        <div class="pomo-custom-row">
+          <label>Travail <input type="number" id="pomoWork" min="1" max="180" value="25"> min</label>
+          <label>Pause <input type="number" id="pomoBreak" min="1" max="60" value="5"> min</label>
+          <button id="btnPomoStart" class="btn btn-secondary" type="button">Démarrer le cycle</button>
+        </div>
+      </section>
+
+      <section class="panel thresholds-panel">
+        <div class="panel-head">
+          <h2>Seuils de temps avant alerte</h2>
+          <span class="layers-spacer"></span>
+          <button id="btnResetCounters" class="btn btn-link" type="button">↺ Réinitialiser</button>
+        </div>
+
+        <div class="gauge" data-gauge="sleep">
+          <div class="gauge-head"><span class="gauge-name">Sommeil <small>Sleep</small></span><span class="gauge-value" id="valSleep">0,0 s / 2,0 s</span></div>
+          <div class="gauge-bar"><div class="gauge-fill" id="barSleep"></div><div class="gauge-threshold" id="thrSleep"></div></div>
+          <div class="gauge-foot"><span id="gaugeStateSleep">Normal</span><span id="gaugePctSleep">0%</span></div>
+        </div>
+
+        <div class="gauge" data-gauge="away">
+          <div class="gauge-head"><span class="gauge-name">Absence / Regard <small>Away</small></span><span class="gauge-value" id="valAway">0,0 s / 3,5 s</span></div>
+          <div class="gauge-bar"><div class="gauge-fill" id="barAway"></div><div class="gauge-threshold" id="thrAway"></div></div>
+          <div class="gauge-foot"><span id="gaugeStateAway">Normal</span><span id="gaugePctAway">0%</span></div>
+        </div>
+
+        <div class="gauge" data-gauge="phone">
+          <div class="gauge-head"><span class="gauge-name">Téléphone <small>Phone</small></span><span class="gauge-value" id="valPhone">0,0 s / 2,5 s</span></div>
+          <div class="gauge-bar"><div class="gauge-fill" id="barPhone"></div><div class="gauge-threshold" id="thrPhone"></div></div>
+          <div class="gauge-foot"><span id="gaugeStatePhone">Normal</span><span id="gaugePctPhone">0%</span></div>
+        </div>
+
+        <div class="gauge" data-gauge="posture">
+          <div class="gauge-head"><span class="gauge-name">Posture <small>Près de l'écran</small></span><span class="gauge-value" id="valPosture">0,0 s / 5,0 s</span></div>
+          <div class="gauge-bar"><div class="gauge-fill" id="barPosture"></div><div class="gauge-threshold" id="thrPosture"></div></div>
+          <div class="gauge-foot"><span id="gaugeStatePosture">Normal</span><span id="gaugePctPosture">0%</span></div>
+        </div>
+
+        <p class="hint small" id="phoneEngineHint">Moteur objets distrayants : chargement au démarrage…</p>
+        <label class="phone-toggle"><input type="checkbox" id="chkPhoneManual"> <span>Je tiens un objet distrayant en main (téléphone, nourriture, livre…)</span></label>
+        <label class="phone-toggle"><input type="checkbox" id="chkFoodManual"> <span>Je mange devant l'écran (détection manuelle nourriture)</span></label>
+      </section>
+
+      <section class="panel settings-panel">
+        <div class="subtabs" role="tablist" aria-label="Réglages avancés">
+          <button type="button" class="subtab is-active" data-subtab="settings">Réglages</button>
+          <button type="button" class="subtab" data-subtab="orientation">Orientation</button>
+          <button type="button" class="subtab" data-subtab="alerts">Alertes (<span id="statAlertsTab">0</span>)</button>
+        </div>
+
+        <div id="subtab-settings" class="subtab-pane">
+          <fieldset class="mode-fieldset">
+            <legend>Style d'alerte</legend>
+            <p class="hint small">Halo → Son → Voix</p>
+            <div class="mode-row">
+              <label class="radio-row"><input type="radio" name="alertMode" value="doux"> <span><strong>Doux</strong></span></label>
+              <label class="radio-row"><input type="radio" name="alertMode" value="carillon"> <span><strong>Carillon</strong></span></label>
+              <label class="radio-row"><input type="radio" name="alertMode" value="voix" checked> <span><strong>Voix</strong></span></label>
+            </div>
+          </fieldset>
+
+          <div class="btn-row">
+            <button id="btnCalibrate" class="btn btn-secondary" type="button">Recalibrer (3 s)</button>
+            <span id="audioState" class="audio-state">Audio actif</span>
+          </div>
+          <label class="check-row"><input type="checkbox" id="chkAutoCalib" checked> Calibration automatique au démarrage</label>
+          <label class="check-row"><input type="checkbox" id="chkPhoneAuto" checked> Détection téléphone, nourriture et objets automatique</label>
+          <label class="check-row"><input type="checkbox" id="chkWellness" checked> Rappels bien-être 20-20-20 (clignements + hydratation)</label>
+
+          <div class="settings-grid">
+            <label>Seuil EAR (yeux fermés)
+              <input type="number" id="setEar" step="0.01" min="0.10" max="0.40" value="0.26">
+            </label>
+            <label>Délai sommeil (Sleep)
+              <input type="number" id="setSleep" step="0.5" min="0.5" max="30" value="2">
+            </label>
+            <label>Délai absence (Away)
+              <input type="number" id="setAway" step="0.5" min="0.5" max="30" value="3.5">
+            </label>
+            <label>Délai téléphone (Phone)
+              <input type="number" id="setPhone" step="0.5" min="0.5" max="30" value="2.5">
+            </label>
+            <label>Tolérance rotation (Yaw)
+              <input type="number" id="setYaw" step="1" min="10" max="60" value="24">
+            </label>
+            <label>Tolérance inclinaison (Pitch)
+              <input type="number" id="setPitch" step="1" min="10" max="60" value="19">
+            </label>
+            <label class="range-label">Volume des alertes
+              <input type="range" id="setVolume" min="0" max="100" value="85">
+              <span id="volumeLabel" class="mono">85%</span>
+            </label>
+          </div>
+
+          <button id="btnTestVoice" class="btn btn-primary" type="button">Tester l'alerte vocale</button>
+          <p class="hint small">La voix ne parle que lorsque le même visage est suivi en continu devant la caméra (indicateur « Visage suivi »). Elle nomme l'objet détecté : téléphone, pizza, livre, télécommande…</p>
+        </div>
+
+        <div id="subtab-orientation" class="subtab-pane hidden">
+          <p class="hint">Recentrage automatique sur votre posture neutre après la calibration de 3 secondes.</p>
+          <div class="attention-grid">
+            <div class="stat"><span class="stat-label">Yaw neutre</span><span class="stat-value" id="statYawNeutral">0°</span></div>
+            <div class="stat"><span class="stat-label">Pitch neutre</span><span class="stat-value" id="statPitchNeutral">0°</span></div>
+            <div class="stat"><span class="stat-label">Distance écran</span><span class="stat-value" id="statDist2">—</span></div>
+            <div class="stat"><span class="stat-label">Seuil EAR calibré</span><span class="stat-value" id="statEarCalib">0,26</span></div>
+          </div>
+          <p class="hint small">Yaw : rotation horizontale de la tête. Pitch : inclinaison verticale. Distance estimée par la largeur du visage dans l'image.</p>
+        </div>
+
+        <div id="subtab-alerts" class="subtab-pane hidden">
+          <div class="session-stats">
+            <div class="stat"><span class="stat-label">Total</span><span id="statAlerts2" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Somnolence</span><span id="statAlertSleep" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Regard ailleurs</span><span id="statAlertAway" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Objets distrayants</span><span id="statAlertPhone" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Posture</span><span id="statAlertPosture" class="stat-value">0</span></div>
+          </div>
+          <ul id="eventLog" class="event-log" aria-live="polite"></ul>
+          <div class="btn-row">
+            <button id="btnExportCsv" class="btn btn-secondary" type="button">Exporter le journal (CSV)</button>
+            <button id="btnReset" class="btn btn-ghost" type="button">Réinitialiser la session</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel score-panel">
+        <h2>Score de session</h2>
+        <div class="score-grid">
+          <div class="stat"><span class="stat-label">Score</span><span id="statScore" class="stat-value score-value">—</span></div>
+          <div class="stat"><span class="stat-label">Temps concentré réel</span><span id="statFocusTime" class="stat-value">—</span></div>
+          <div class="stat"><span class="stat-label">Distraction n°1</span><span id="statTopDistraction" class="stat-value">—</span></div>
+          <div class="stat"><span class="stat-label">Heure la plus productive</span><span id="statBestHour" class="stat-value">—</span></div>
+        </div>
+        <p class="hint small">L'historique des sessions est conservé localement dans votre navigateur (localStorage) pour le bilan quotidien, visible dans l'onglet Historique.</p>
+      </section>
+
+    </aside>
+  </div>
+</main>
+
+<main id="page-code" class="page hidden">
+  <section class="panel code-panel">
+    <div class="panel-head">
+      <h2>Code Python — version modulaire</h2>
+      <span class="layers-spacer"></span>
+      <a class="btn btn-secondary" href="https://github.com/BAUMBILIA/smart-desk-focus-assistant" target="_blank" rel="noopener">Voir le dépôt GitHub</a>
     </div>
+    <p>Le même assistant existe en Python pour ordinateur de bureau : OpenCV pour la webcam, MediaPipe Face Mesh pour le visage, EAR et yaw/pitch pour l'attention, YOLOv8 pour le téléphone, la nourriture et les autres objets distrayants, et alertes vocales progressives. Clonez le projet puis lancez <code>python run.py</code> après <code>pip install -r requirements.txt</code>.</p>
+    <pre id="pythonCode" class="code-block">Chargement du code Python…</pre>
+    <p class="hint small">Astuce : sur cette page web, la détection tourne à 100 % dans le navigateur ; la version Python est destinée au bureau et aux travaux pratiques de vision par ordinateur.</p>
   </section>
+</main>
 
-  <aside class="side">
-    <section class="panel pomodoro-panel">
-      <div class="pomo-head">
-        <div>
-          <h2>Minuteur Pomodoro</h2>
-          <p class="hint small" id="pomoPhaseLabel">Aucun cycle en cours — choisissez une durée puis Démarrer.</p>
-        </div>
-        <div class="pomo-ring-wrap">
-          <svg viewBox="0 0 72 72" class="pomo-svg" aria-hidden="true">
-            <circle cx="36" cy="36" r="31" class="ring-bg"></circle>
-            <circle id="pomoRing" cx="36" cy="36" r="31" class="ring-fg"></circle>
-          </svg>
-          <span id="pomoTime" class="pomo-time">25:00</span>
-        </div>
-      </div>
-      <div class="pomo-presets" role="group" aria-label="Durées Pomodoro prédéfinies">
-        <button type="button" class="chip pomo-preset" data-work="15" data-break="3">15 / 3</button>
-        <button type="button" class="chip pomo-preset is-active" data-work="25" data-break="5">25 / 5</button>
-        <button type="button" class="chip pomo-preset" data-work="50" data-break="10">50 / 10</button>
-        <label class="pomo-custom">Travail <input type="number" id="pomoWork" min="1" max="180" value="25"> min</label>
-        <label class="pomo-custom">Pause <input type="number" id="pomoBreak" min="1" max="60" value="5"> min</label>
-      </div>
-      <div class="btn-row">
-        <button id="btnPomoStart" class="btn btn-primary" type="button">Démarrer le cycle</button>
-        <button id="btnPomoPause" class="btn btn-secondary" type="button">Pause</button>
-        <button id="btnPomoReset" class="btn btn-ghost" type="button">Réinitialiser</button>
-      </div>
-      <p class="hint small">Pendant les pauses, la surveillance se met automatiquement en veille (compteurs gelés, aucune alerte) pour ne jamais stresser.</p>
-    </section>
-
-    <section class="panel gauges-panel">
-      <h2>Compteurs de distraction</h2>
-      <p class="hint">Les compteurs montent quand l'événement est détecté et redescendent doucement sinon : un simple clignement ne déclenche jamais d'alerte. Les alertes sont progressives : halo doux, puis carillon, puis voix seulement si la distraction persiste.</p>
-
-      <div class="gauge" data-gauge="sleep">
-        <div class="gauge-head"><span class="gauge-name">Sleep — somnolence</span><span class="gauge-value" id="valSleep">0,0 / 3,0 s</span></div>
-        <div class="gauge-bar"><div class="gauge-fill" id="barSleep"></div><div class="gauge-threshold" id="thrSleep"></div></div>
-      </div>
-
-      <div class="gauge" data-gauge="away">
-        <div class="gauge-head"><span class="gauge-name">Away — regard ailleurs</span><span class="gauge-value" id="valAway">0,0 / 4,0 s</span></div>
-        <div class="gauge-bar"><div class="gauge-fill" id="barAway"></div><div class="gauge-threshold" id="thrAway"></div></div>
-      </div>
-
-      <div class="gauge" data-gauge="phone">
-        <div class="gauge-head"><span class="gauge-name">Phone / Food — téléphone &amp; nourriture</span><span class="gauge-value" id="valPhone">0,0 / 3,0 s</span></div>
-        <div class="gauge-bar"><div class="gauge-fill" id="barPhone"></div><div class="gauge-threshold" id="thrPhone"></div></div>
-      </div>
-
-      <div class="gauge" data-gauge="posture">
-        <div class="gauge-head"><span class="gauge-name">Posture — trop près de l'écran</span><span class="gauge-value" id="valPosture">0,0 / 5,0 s</span></div>
-        <div class="gauge-bar"><div class="gauge-fill" id="barPosture"></div><div class="gauge-threshold" id="thrPosture"></div></div>
-      </div>
-
-      <label class="phone-toggle">
-        <input type="checkbox" id="chkPhoneManual">
-        <span>Je tiens mon téléphone en main (détection manuelle)</span>
-      </label>
-      <label class="phone-toggle">
-        <input type="checkbox" id="chkFoodManual">
-        <span>Je mange devant l'écran (détection manuelle nourriture)</span>
-      </label>
-      <p class="hint small" id="phoneEngineHint">Moteur téléphone + nourriture : chargement au démarrage…</p>
-    </section>
-
-    <section class="panel">
-      <h2>Réglages</h2>
-      <div class="settings-grid">
-        <label>Seuil EAR (yeux fermés)
-          <input type="number" id="setEar" step="0.01" min="0.10" max="0.40" value="0.20">
-        </label>
-        <label>Seuil Sleep (s)
-          <input type="number" id="setSleep" step="0.5" min="0.5" max="30" value="3">
-        </label>
-        <label>Seuil Away (s)
-          <input type="number" id="setAway" step="0.5" min="0.5" max="30" value="4">
-        </label>
-        <label>Seuil Phone (s)
-          <input type="number" id="setPhone" step="0.5" min="0.5" max="30" value="3">
-        </label>
-        <label>Yaw max (°)
-          <input type="number" id="setYaw" step="1" min="10" max="60" value="25">
-        </label>
-        <label>Pitch max (°)
-          <input type="number" id="setPitch" step="1" min="10" max="60" value="20">
-        </label>
-      </div>
-
-      <fieldset class="mode-fieldset">
-        <legend>Mode d'alerte progressive</legend>
-        <label class="radio-row"><input type="radio" name="alertMode" value="doux"> <span><strong>Doux</strong> — halo lumineux seul, aucun son</span></label>
-        <label class="radio-row"><input type="radio" name="alertMode" value="carillon"> <span><strong>Carillon</strong> — halo + carillon discret, sans voix</span></label>
-        <label class="radio-row"><input type="radio" name="alertMode" value="voix" checked> <span><strong>Voix</strong> — halo + carillon + message vocal qui nomme l'objet si ça persiste</span></label>
-      </fieldset>
-      <p class="hint small">La voix ne parle que lorsque le même visage est suivi en continu devant la caméra (indicateur « Visage suivi » sous la vidéo). Pour tester immédiatement les haut-parleurs, cliquez sur « Tester l'alerte ».</p>
-
-      <label class="check-row"><input type="checkbox" id="chkPhoneAuto" checked> Détection téléphone + nourriture automatique</label>
-      <label class="check-row"><input type="checkbox" id="chkWellness" checked> Rappels bien-être 20-20-20 (clignements + hydratation)</label>
-      <div class="btn-row">
-        <button id="btnCalibrate" class="btn btn-secondary" type="button">Recalibrer (3 s)</button>
-        <button id="btnTestVoice" class="btn btn-secondary" type="button">Tester l'alerte</button>
-      </div>
-      <p class="hint small">La calibration automatique silencieuse (3 s au démarrage de la caméra, puis via ce bouton) ajuste votre seuil EAR et votre posture neutre : chaque visage est différent.</p>
-    </section>
-
-    <section class="panel">
-      <h2>Score de session</h2>
-      <div class="score-grid">
-        <div class="stat"><span class="stat-label">Score</span><span id="statScore" class="stat-value score-value">—</span></div>
-        <div class="stat"><span class="stat-label">Temps concentré réel</span><span id="statFocusTime" class="stat-value">—</span></div>
-        <div class="stat"><span class="stat-label">Distraction n°1</span><span id="statTopDistraction" class="stat-value">—</span></div>
-        <div class="stat"><span class="stat-label">Heure la plus productive</span><span id="statBestHour" class="stat-value">—</span></div>
-      </div>
-      <div class="session-stats">
-        <div class="stat"><span class="stat-label">Alertes</span><span id="statAlerts" class="stat-value">0</span></div>
-        <div class="stat"><span class="stat-label">Somnolence</span><span id="statAlertSleep" class="stat-value">0</span></div>
-        <div class="stat"><span class="stat-label">Distraction</span><span id="statAlertAway" class="stat-value">0</span></div>
-        <div class="stat"><span class="stat-label">Téléphone / nourriture</span><span id="statAlertPhone" class="stat-value">0</span></div>
-        <div class="stat"><span class="stat-label">Posture</span><span id="statAlertPosture" class="stat-value">0</span></div>
-      </div>
-      <ul id="eventLog" class="event-log" aria-live="polite"></ul>
-      <div class="btn-row">
-        <button id="btnExportCsv" class="btn btn-secondary" type="button">Exporter le journal (CSV)</button>
-        <button id="btnReset" class="btn btn-ghost" type="button">Réinitialiser</button>
-      </div>
-      <p class="hint small">L'historique des sessions est conservé localement dans votre navigateur (localStorage) pour le bilan quotidien.</p>
-    </section>
-  </aside>
+<main id="page-history" class="page hidden">
+  <section class="panel history-panel">
+    <div class="panel-head">
+      <h2>Historique des sessions</h2>
+      <span class="layers-spacer"></span>
+      <button id="btnClearHistory" class="btn btn-ghost" type="button">Effacer l'historique</button>
+    </div>
+    <p class="hint">Bilan quotidien sauvegardé automatiquement dans ce navigateur : score, temps concentré, alertes, distraction principale et heure la plus productive.</p>
+    <div id="historyList" class="history-list"><p class="hint">Aucune session enregistrée pour le moment. Démarrez la surveillance quelques minutes, puis revenez ici.</p></div>
+    <h3>Journal de la session en cours</h3>
+    <ul id="eventLogHistory" class="event-log" aria-live="polite"></ul>
+  </section>
 </main>
 
 <section class="panel info-panel">
@@ -214,35 +302,35 @@
   <div class="info-grid">
     <article>
       <h3>EAR — le ratio des yeux</h3>
-      <p>Pour chaque œil, six points du visage MediaPipe donnent un ratio : distances verticales divisées par la distance horizontale. Yeux ouverts, il vaut environ 0,25–0,35 ; fermés, il chute sous 0,20. La moyenne des deux yeux est lissée, et le seuil est calibré automatiquement sur votre visage (3 s).</p>
+      <p>Pour chaque œil, six points du visage MediaPipe donnent un ratio : distances verticales divisées par la distance horizontale. Yeux ouverts, il vaut environ 0,25–0,35 ; fermés, il chute sous le seuil calibré. La courbe ci-dessus suit l'EAR et la déviation |yaw| sur 60 secondes.</p>
     </article>
     <article>
       <h3>Yaw / pitch &amp; posture</h3>
       <p>La position du nez par rapport au centre du visage estime l'orientation de la tête, recentrée sur votre posture neutre calibrée. La largeur du visage dans l'image estime aussi votre distance à l'écran : trop près, le compteur Posture monte doucement.</p>
     </article>
     <article>
-      <h3>Téléphone &amp; nourriture</h3>
-      <p>Le modèle COCO-SSD détecte automatiquement le téléphone (« cell phone ») et les aliments (pizza, sandwich, pomme, gâteau…) dès le démarrage, avec un seuil de confiance adapté aux objets tenus en main. Les boîtes de détection sont dessinées sur la vidéo. Des bascules manuelles restent disponibles en repli.</p>
+      <h3>Objets distrayants détectés</h3>
+      <p>Le modèle COCO-SSD détecte automatiquement le téléphone, la nourriture (pizza, sandwich, pomme, gâteau…), les boissons (tasse, bouteille), les écrans secondaires (télévision, ordinateur portable) et les objets du bureau (livre, télécommande, ciseaux, couverts, peluche, ballon), avec des boîtes dessinées sur la vidéo et une voix qui nomme chaque objet.</p>
     </article>
     <article>
       <h3>Alertes douces &amp; Pomodoro</h3>
-      <p>Les distractions déclenchent d'abord un halo discret autour de la vidéo, puis un carillon doux, et seulement en dernier recours un message vocal — selon le mode choisi. Le minuteur Pomodoro (15/3, 25/5, 50/10) suspend la surveillance pendant les pauses.</p>
+      <p>Les distractions déclenchent d'abord un halo discret autour de la vidéo, puis un carillon doux, et seulement en dernier recours un message vocal — selon le style choisi. Le minuteur Pomodoro (15/3, 25/5, 50/10) suspend la surveillance pendant les pauses.</p>
     </article>
   </div>
 </section>
 
 <footer class="footer">
-  <p>Smart Desk Focus Assistant — traitement 100 % local dans votre navigateur. Aucune image, aucune donnée ne quitte votre appareil.</p>
+  <p>DeskFocus — Smart Desk Focus Assistant · traitement 100 % local dans votre navigateur. Aucune image, aucune donnée ne quitte votre appareil.</p>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
-<script src="./assets/js/ear.js?v=4"></script>
-<script src="./assets/js/gaze.js?v=4"></script>
-<script src="./assets/js/counters.js?v=4"></script>
-<script src="./assets/js/alerts.js?v=4"></script>
-<script src="./assets/js/phone.js?v=4"></script>
-<script src="./assets/js/app.js?v=4"></script>
+<script src="./assets/js/ear.js?v=5"></script>
+<script src="./assets/js/gaze.js?v=5"></script>
+<script src="./assets/js/counters.js?v=5"></script>
+<script src="./assets/js/alerts.js?v=5"></script>
+<script src="./assets/js/phone.js?v=5"></script>
+<script src="./assets/js/app.js?v=5"></script>
 </body>
 </html>

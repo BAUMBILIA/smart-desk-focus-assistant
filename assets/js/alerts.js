@@ -29,25 +29,43 @@
     away: 'Vous regardez ailleurs. Revenez à votre tâche.',
     phone: 'Déposez votre téléphone, il peut attendre la pause.',
     food: 'Déposez cette nourriture, elle peut attendre la pause.',
+    drink: 'Posez votre boisson, elle peut attendre la pause.',
+    screen: 'Éteignez cet écran secondaire, gardez les yeux sur votre tâche.',
+    object: 'Posez cet objet, il peut attendre la pause.',
     posture: 'Vous êtes trop près de l\u2019écran. Reculez légèrement.',
     wellness: 'Pensez à reposer vos yeux : regardez au loin quelques secondes et buvez un verre d\u2019eau.',
     info: 'Surveillance active.'
   };
 
-  // Nom français prononcé pour chaque classe COCO de nourriture.
+  // Nom français prononcé pour chaque classe COCO distrayante.
   var FOOD_NAMES_FR = {
+    'cell phone': 'téléphone',
     'banana': 'banane', 'apple': 'pomme', 'sandwich': 'sandwich',
     'orange': 'orange', 'broccoli': 'brocoli', 'carrot': 'carotte',
-    'hot dog': 'hot-dog', 'pizza': 'pizza', 'donut': 'donut', 'cake': 'gâteau'
+    'hot dog': 'hot-dog', 'pizza': 'pizza', 'donut': 'donut', 'cake': 'gâteau',
+    'cup': 'tasse', 'bottle': 'bouteille',
+    'tv': 'télévision', 'laptop': 'ordinateur portable',
+    'book': 'livre', 'remote': 'télécommande', 'scissors': 'ciseaux',
+    'knife': 'couteau', 'fork': 'fourchette', 'spoon': 'cuillère',
+    'teddy bear': 'peluche', 'sports ball': 'ballon'
   };
+  // Articles définis avant les noms français.
+  var FEMININE = { 'pizza': true, 'orange': true, 'banane': true, 'pomme': true,
+    'carotte': true, 'tasse': true, 'bouteille': true, 'télévision': true,
+    'télécommande': true, 'peluche': true, 'fourchette': true, 'cuillère': true };
 
-  function messageFor(kind, detail) {
+  function messageFor(kind, detail, nameFr) {
+    var name = nameFr || (detail && FOOD_NAMES_FR[detail] ? FOOD_NAMES_FR[detail] : null);
     if (kind === 'phone') return 'Déposez votre téléphone, il peut attendre la pause.';
-    if (kind === 'food') {
-      var name = detail && FOOD_NAMES_FR[detail] ? FOOD_NAMES_FR[detail] : null;
+    if (kind === 'food' || kind === 'drink' || kind === 'object') {
+      if (!name) return MESSAGES[kind] || 'Posez cet objet, il peut attendre la pause.';
+      var verb = kind === 'food' ? 'Déposez' : 'Posez';
+      return verb + ' ' + (FEMININE[name] ? 'cette ' : 'ce ') + name + ', il peut attendre la pause.';
+    }
+    if (kind === 'screen') {
       return name
-        ? 'Déposez ' + (name === 'orange' || name === 'pizza' ? 'cette ' : 'ce ') + name + ', il peut attendre la pause.'
-        : 'Déposez cette nourriture, elle peut attendre la pause.';
+        ? 'Éteignez ' + (FEMININE[name] ? 'cette ' : 'cet ') + name + ', gardez les yeux sur votre tâche.'
+        : 'Éteignez cet écran secondaire, gardez les yeux sur votre tâche.';
     }
     return MESSAGES[kind] || kind;
   }
@@ -55,6 +73,7 @@
   function Alerter(options) {
     options = options || {};
     this.mode = options.mode || 'voix'; // doux | carillon | voix
+    this.volume = options.volume === undefined ? 0.85 : Math.min(1, Math.max(0, options.volume));
     this.voiceCooldownMs = options.voiceCooldownMs || 10000;
     this.chimeCooldownMs = options.chimeCooldownMs || 6000;
     this.lastVoice = {};
@@ -119,6 +138,9 @@
     this.mode = mode;
     if (mode !== 'voix' && 'speechSynthesis' in global) global.speechSynthesis.cancel();
   };
+  Alerter.prototype.setVolume = function (v) {
+    this.volume = Math.min(1, Math.max(0, v));
+  };
   Alerter.prototype.setEnabled = function (enabled) {
     // Compatibilité : false = mode doux (aucun son), true = restaure le mode choisi.
     if (!enabled) { this._prevMode = this.mode; this.mode = 'doux'; }
@@ -163,7 +185,7 @@
       utter.lang = 'fr-FR';
       utter.rate = 1.02;
       utter.pitch = 1.0;
-      utter.volume = 1.0;
+      utter.volume = this.volume;
       if (!this._frVoice) this._loadVoices();
       if (this._frVoice) utter.voice = this._frVoice;
       // Annule la file en attente : seule la dernière alerte doit sortir.
@@ -181,10 +203,11 @@
    * level 2 -> carillon (si mode != doux), level 3 -> voix (mode voix)
    * ou carillon (mode carillon). Retourne le canal utilisé.
    * Le 4e argument `detail` nomme l'objet exact (ex. classe COCO
-   * « pizza ») pour que la voix dise « Déposez cette pizza… ».
+   * « pizza ») et `nameFr` donne son nom français (« livre »…) pour
+   * que la voix dise « Déposez cette pizza… » ou « Posez ce livre… ».
    */
-  Alerter.prototype.notify = function (kind, level, message, detail) {
-    var text = message || messageFor(kind, detail);
+  Alerter.prototype.notify = function (kind, level, message, detail, nameFr) {
+    var text = message || messageFor(kind, detail, nameFr);
     if (level >= 3) {
       var now = Date.now();
       if (this.mode === 'voix' && now - (this.lastVoice[kind] || 0) >= this.voiceCooldownMs) {

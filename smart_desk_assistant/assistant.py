@@ -152,7 +152,8 @@ class FocusAssistant:
         self._frame_count += 1
         cfg = self.config
 
-        # 1) Téléphone + nourriture (YOLOv8, thread séparé)
+        # 1) Objets distrayants (YOLOv8, thread séparé) : téléphone, nourriture,
+        # boissons, écrans secondaires, objets du bureau.
         auto_detected = self.phone_detector.update(frame)
         kind = self.phone_detector.kind
         phone_present = (auto_detected and kind == "phone") or self._manual_phone
@@ -242,7 +243,16 @@ class FocusAssistant:
         if fired.away:
             self.alerter.notify("away", 3)
         if fired.phone:
-            self.alerter.notify("phone" if phone_present else "food", 3)
+            obj_kind = "object"
+            if auto_detected and kind:
+                obj_kind = kind
+            elif phone_present:
+                obj_kind = "phone"
+            elif food_present:
+                obj_kind = "food"
+            label = getattr(self.phone_detector, "label", None)
+            name_fr = getattr(self.phone_detector, "name_fr", None)
+            self.alerter.notify(obj_kind, 3, label=label, name_fr=name_fr)
         if fired_posture:
             self.alerter.notify("posture", 3)
 
